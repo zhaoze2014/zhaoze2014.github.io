@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>我的主页耶耶耶</title>
+    <title>zhaoze2014 · 项目作品集</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -244,25 +244,19 @@
 
     <script>
         (function() {
-            // ===================== 配置区域（已填好您的信息）=====================
-            const GITHUB_USERNAME = 'zhaoze2014';
-            const GITHUB_REPO = 'zhaoze2014.github.com';
-            const GITHUB_BRANCH = 'main';
-
+            // ===================== 配置区域 =====================
             // 项目文件夹所在子目录。默认 'projects'。
-            // 如果您的项目文件夹直接放在仓库根目录，把这里改成空字符串 ''
+            // 如果您的项目文件夹直接放在仓库根目录，改成 ''
             const PROJECTS_DIR = 'projects';
-
-            // User Pages（zhaoze2014.github.io）部署在根路径，BASE_PATH 保持空
             const BASE_PATH = '';
-            // ===================================================================
+            // ===================================================
 
             const bioTextEl = document.getElementById('bioText');
             const projectsGrid = document.getElementById('projectsGrid');
             const loadingMessage = document.getElementById('loadingMessage');
             const avatarImg = document.getElementById('avatarImg');
 
-            // ★ 关键工具：带防缓存的 fetch，绕过浏览器旧文件
+            // 防缓存 fetch
             function fetchNoCache(url, options = {}) {
                 const sep = url.includes('?') ? '&' : '?';
                 return fetch(`${url}${sep}_=${Date.now()}`, {
@@ -271,7 +265,7 @@
                 });
             }
 
-            // ★ 头像也动态加载 + 防缓存 + 失败兜底
+            // 加载头像（防缓存 + 失败兜底）
             (function loadAvatar() {
                 const url = BASE_PATH + 'head.jpg?_=' + Date.now();
                 const probe = new Image();
@@ -305,73 +299,37 @@
                     bioTextEl.classList.add('placeholder-text');
                 });
 
-            // ---------- 2. 通过 GitHub API 获取项目文件夹列表 ----------
-            const contentsPath = PROJECTS_DIR ? `${PROJECTS_DIR}/` : '';
-            const apiUrl = `https://api.github.com/repos/${GITHUB_USERNAME}/${GITHUB_REPO}/contents/${contentsPath}?ref=${GITHUB_BRANCH}`;
-
-            fetchNoCache(apiUrl)
+            // ---------- 2. 直接读取 projects.json（不再走 GitHub API） ----------
+            fetchNoCache(BASE_PATH + 'projects.json')
                 .then(response => {
                     if (!response.ok) {
-                        if (response.status === 403 || response.status === 429) {
-                            throw new Error('GitHub API 访问频率限制，请稍后再试。');
-                        }
                         if (response.status === 404) {
-                            throw new Error(`仓库或路径不存在：${GITHUB_USERNAME}/${GITHUB_REPO}/${contentsPath}（ref=${GITHUB_BRANCH}）`);
+                            throw new Error('projects.json 不存在，请在仓库根目录创建它');
                         }
-                        throw new Error(`GitHub API 请求失败 (状态码 ${response.status})`);
+                        throw new Error('projects.json 读取失败，状态码 ' + response.status);
                     }
                     return response.json();
                 })
-                .then(items => {
-                    if (!Array.isArray(items)) {
-                        throw new Error('GitHub API 返回的不是数组');
+                .then(projectNames => {
+                    if (!Array.isArray(projectNames)) {
+                        throw new Error('projects.json 格式错误，必须是数组，如 ["项目1","项目2"]');
                     }
-                    const projectFolders = items
-                        .filter(item => item.type === 'dir')
-                        .filter(item => !item.name.startsWith('.'))
-                        .map(item => item.name);
-
-                    if (projectFolders.length === 0) {
-                        if (loadingMessage) loadingMessage.textContent = '📂 没有找到项目文件夹。';
+                    if (projectNames.length === 0) {
+                        if (loadingMessage) loadingMessage.textContent = '📂 projects.json 是空数组，还没有项目。';
                         return;
                     }
-
                     if (loadingMessage) loadingMessage.remove();
-                    renderProjects(projectFolders);
+                    renderProjects(projectNames);
                 })
-                .catch(error => {
-                    console.error('获取项目列表失败:', error);
-                    fallbackLoadProjectsJson();
+                .catch(err => {
+                    console.error('加载项目列表失败:', err);
+                    projectsGrid.innerHTML = `
+                        <div class="loading-message" style="grid-column: 1/-1; color:#b13e3e; background:#fff3f3;">
+                            ⚠️ ${err.message}<br><br>
+                            请在仓库根目录创建 <code>projects.json</code>，内容示例：<br>
+                            <code>["项目A", "项目B"]</code>
+                        </div>`;
                 });
-
-            function fallbackLoadProjectsJson() {
-                fetchNoCache(BASE_PATH + 'projects.json')
-                    .then(response => {
-                        if (!response.ok) throw new Error('projects.json 也不存在');
-                        return response.json();
-                    })
-                    .then(projectNames => {
-                        if (!Array.isArray(projectNames)) throw new Error('projects.json 格式错误');
-                        if (projectNames.length === 0) {
-                            projectsGrid.innerHTML = `<div class="loading-message">📂 暂无项目。</div>`;
-                            return;
-                        }
-                        if (loadingMessage) loadingMessage.remove();
-                        renderProjects(projectNames);
-                    })
-                    .catch(err => {
-                        console.warn(err);
-                        projectsGrid.innerHTML = `
-                            <div class="loading-message" style="grid-column: 1/-1; color:#b13e3e; background:#fff3f3;">
-                                ⚠️ 无法自动获取项目列表。<br><br>
-                                请确认：<br>
-                                1. 仓库 <code>${GITHUB_USERNAME}/${GITHUB_REPO}</code> 是公开的；<br>
-                                2. 项目文件夹放在 <code>${PROJECTS_DIR || '仓库根目录'}</code> 下；<br>
-                                3. 分支名是 <code>${GITHUB_BRANCH}</code>；<br>
-                                4. 或在根目录创建 <code>projects.json</code>（内容 <code>["项目1","项目2"]</code>）。
-                            </div>`;
-                    });
-            }
 
             // ---------- 3. 渲染项目卡片 ----------
             function renderProjects(projectNames) {
@@ -389,7 +347,7 @@
                     imageDiv.className = 'project-image';
 
                     const img = document.createElement('img');
-                    img.src = imagePath + '?_=' + Date.now();  // ★ 防缓存
+                    img.src = imagePath + '?_=' + Date.now();
                     img.alt = `${projectName} 预览图`;
                     img.onerror = function() {
                         this.onerror = null;
@@ -486,7 +444,7 @@
                     .replace(/'/g, "&#039;");
             }
 
-            console.log('💡 配置: repo=' + GITHUB_USERNAME + '/' + GITHUB_REPO + ', branch=' + GITHUB_BRANCH + ', projectsDir=' + (PROJECTS_DIR || '根目录'));
+            console.log('💡 使用 projects.json 加载项目列表，PROJECTS_DIR=' + (PROJECTS_DIR || '根目录'));
         })();
     </script>
 </body>
