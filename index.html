@@ -135,7 +135,6 @@
             align-items: center;
             justify-content: center;
         }
-        /* 图片本身可以是链接，去掉链接默认样式 */
         .project-image a {
             display: block;
             width: 100%;
@@ -147,12 +146,10 @@
             height: 100%;
             object-fit: cover;
             display: block;
-            transition: transform 0.3s ease, filter 0.3s ease;
+            transition: transform 0.3s ease;
             background-color: #e6edf5;
         }
         .project-card:hover .project-image img { transform: scale(1.02); }
-
-        /* 可选：当图片是链接时，hover 显示一个小角标，提示可点击 */
         .project-image a::after {
             content: '🔗';
             position: absolute;
@@ -168,7 +165,6 @@
             pointer-events: none;
         }
         .project-image a:hover::after { opacity: 1; }
-
         .project-info { padding: 1.25rem 1.4rem 1.5rem 1.4rem; flex: 1; display: flex; flex-direction: column; }
         .project-title {
             font-size: 1.3rem;
@@ -228,11 +224,10 @@
     <div class="container">
         <div class="profile-header">
             <div class="avatar">
-                <img src="head.jpg" alt="个人头像" 
-                     onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\'img-fallback\'>👤 头像</div>';">
+                <img id="avatarImg" alt="个人头像">
             </div>
             <div class="bio" id="bioContainer">
-                <h1>你好 <span>开发者</span></h1>
+                <h1>zhaoze2014 <span>开发者</span></h1>
                 <p id="bioText" class="placeholder-text">正在读取简介 (me.txt) ...</p>
             </div>
         </div>
@@ -249,34 +244,54 @@
 
     <script>
         (function() {
-            // ===================== 配置区域 =====================
-            const GITHUB_USERNAME = 'zhaoze2014';      // 改成您的 GitHub 用户名
-            const GITHUB_REPO = 'zhaoze2014.github.io';         // 改成您的仓库名
-            const GITHUB_BRANCH = 'main';                 // 通常是 'main' 或 'master'
+            // ===================== 配置区域（已填好您的信息）=====================
+            const GITHUB_USERNAME = 'zhaoze2014';
+            const GITHUB_REPO = 'zhaoze2014.github.com';
+            const GITHUB_BRANCH = 'main';
 
-            // 项目文件夹所在的子目录。如果您把所有项目文件夹放在仓库根目录，改成 ''
-            // 推荐保留 'projects'，根目录更干净，不会误把 css/ 等文件夹当项目
+            // 项目文件夹所在子目录。默认 'projects'。
+            // 如果您的项目文件夹直接放在仓库根目录，把这里改成空字符串 ''
             const PROJECTS_DIR = 'projects';
 
-            // 如果部署在子路径（如 username.github.io/repo-name/），一般留空即可（相对路径会自动解析）
+            // User Pages（zhaoze2014.github.io）部署在根路径，BASE_PATH 保持空
             const BASE_PATH = '';
-
-            // ===================================================
+            // ===================================================================
 
             const bioTextEl = document.getElementById('bioText');
             const projectsGrid = document.getElementById('projectsGrid');
             const loadingMessage = document.getElementById('loadingMessage');
+            const avatarImg = document.getElementById('avatarImg');
 
-            // 拼接项目内资源的路径
+            // ★ 关键工具：带防缓存的 fetch，绕过浏览器旧文件
+            function fetchNoCache(url, options = {}) {
+                const sep = url.includes('?') ? '&' : '?';
+                return fetch(`${url}${sep}_=${Date.now()}`, {
+                    cache: 'no-store',
+                    ...options
+                });
+            }
+
+            // ★ 头像也动态加载 + 防缓存 + 失败兜底
+            (function loadAvatar() {
+                const url = BASE_PATH + 'head.jpg?_=' + Date.now();
+                const probe = new Image();
+                probe.onload = () => { avatarImg.src = url; };
+                probe.onerror = () => {
+                    avatarImg.parentElement.innerHTML = '<div class="img-fallback">👤 头像</div>';
+                };
+                probe.src = url;
+            })();
+
+            // 拼接项目内资源路径
             function projectPath(projectName, filename) {
                 const dir = PROJECTS_DIR ? `${PROJECTS_DIR}/` : '';
                 return `${BASE_PATH}${dir}${projectName}/${filename}`;
             }
 
             // ---------- 1. 加载简介 me.txt ----------
-            fetch(BASE_PATH + 'me.txt')
+            fetchNoCache(BASE_PATH + 'me.txt')
                 .then(response => {
-                    if (!response.ok) throw new Error('me.txt 不存在');
+                    if (!response.ok) throw new Error('me.txt 不存在，状态码 ' + response.status);
                     return response.text();
                 })
                 .then(text => {
@@ -285,8 +300,8 @@
                     bioTextEl.classList.remove('placeholder-text');
                 })
                 .catch(error => {
-                    console.warn(error);
-                    bioTextEl.textContent = '未能加载 me.txt，请检查文件是否存在。';
+                    console.warn('me.txt 加载失败:', error);
+                    bioTextEl.textContent = '未能加载 me.txt（' + error.message + '）';
                     bioTextEl.classList.add('placeholder-text');
                 });
 
@@ -294,21 +309,23 @@
             const contentsPath = PROJECTS_DIR ? `${PROJECTS_DIR}/` : '';
             const apiUrl = `https://api.github.com/repos/${GITHUB_USERNAME}/${GITHUB_REPO}/contents/${contentsPath}?ref=${GITHUB_BRANCH}`;
 
-            fetch(apiUrl)
+            fetchNoCache(apiUrl)
                 .then(response => {
                     if (!response.ok) {
                         if (response.status === 403 || response.status === 429) {
                             throw new Error('GitHub API 访问频率限制，请稍后再试。');
                         }
                         if (response.status === 404) {
-                            throw new Error(`仓库或路径不存在，请检查 GITHUB_USERNAME / GITHUB_REPO / PROJECTS_DIR 是否正确。`);
+                            throw new Error(`仓库或路径不存在：${GITHUB_USERNAME}/${GITHUB_REPO}/${contentsPath}（ref=${GITHUB_BRANCH}）`);
                         }
-                        throw new Error(`GitHub API 请求失败 (状态码: ${response.status})`);
+                        throw new Error(`GitHub API 请求失败 (状态码 ${response.status})`);
                     }
                     return response.json();
                 })
                 .then(items => {
-                    // 如果 contentsPath 为空，API 返回的是根目录内容，仍然过滤出文件夹
+                    if (!Array.isArray(items)) {
+                        throw new Error('GitHub API 返回的不是数组');
+                    }
                     const projectFolders = items
                         .filter(item => item.type === 'dir')
                         .filter(item => !item.name.startsWith('.'))
@@ -324,12 +341,11 @@
                 })
                 .catch(error => {
                     console.error('获取项目列表失败:', error);
-                    console.warn('尝试回退读取 projects.json...');
                     fallbackLoadProjectsJson();
                 });
 
             function fallbackLoadProjectsJson() {
-                fetch(BASE_PATH + 'projects.json')
+                fetchNoCache(BASE_PATH + 'projects.json')
                     .then(response => {
                         if (!response.ok) throw new Error('projects.json 也不存在');
                         return response.json();
@@ -348,11 +364,11 @@
                         projectsGrid.innerHTML = `
                             <div class="loading-message" style="grid-column: 1/-1; color:#b13e3e; background:#fff3f3;">
                                 ⚠️ 无法自动获取项目列表。<br><br>
-                                请确保：<br>
-                                1. 代码中 GITHUB_USERNAME / GITHUB_REPO / GITHUB_BRANCH 已正确填写；<br>
-                                2. 仓库是公开的；<br>
-                                3. 项目文件夹放在 <code>${PROJECTS_DIR || '仓库根目录'}</code> 下；<br>
-                                4. 或创建 projects.json 作为后备（内容 <code>["项目1","项目2"]</code>）。
+                                请确认：<br>
+                                1. 仓库 <code>${GITHUB_USERNAME}/${GITHUB_REPO}</code> 是公开的；<br>
+                                2. 项目文件夹放在 <code>${PROJECTS_DIR || '仓库根目录'}</code> 下；<br>
+                                3. 分支名是 <code>${GITHUB_BRANCH}</code>；<br>
+                                4. 或在根目录创建 <code>projects.json</code>（内容 <code>["项目1","项目2"]</code>）。
                             </div>`;
                     });
             }
@@ -369,12 +385,11 @@
                     const card = document.createElement('div');
                     card.className = 'project-card';
 
-                    // ===== 图片区域：先占位，等 site.txt 加载后再决定包不包 <a> =====
                     const imageDiv = document.createElement('div');
                     imageDiv.className = 'project-image';
 
                     const img = document.createElement('img');
-                    img.src = imagePath;
+                    img.src = imagePath + '?_=' + Date.now();  // ★ 防缓存
                     img.alt = `${projectName} 预览图`;
                     img.onerror = function() {
                         this.onerror = null;
@@ -385,7 +400,6 @@
                     };
                     imageDiv.appendChild(img);
 
-                    // ===== 信息区域 =====
                     const infoDiv = document.createElement('div');
                     infoDiv.className = 'project-info';
 
@@ -406,10 +420,10 @@
                     card.appendChild(infoDiv);
                     projectsGrid.appendChild(card);
 
-                    // ===== 加载 project.txt 描述 =====
-                    fetch(txtPath)
+                    // 加载 project.txt
+                    fetchNoCache(txtPath)
                         .then(response => {
-                            if (!response.ok) throw new Error(`无法读取 ${txtPath}`);
+                            if (!response.ok) throw new Error(`无法读取 ${txtPath} (${response.status})`);
                             return response.text();
                         })
                         .then(text => {
@@ -423,37 +437,32 @@
                             descP.classList.add('placeholder-text');
                         });
 
-                    // ===== 加载 site.txt 网址，并把图片包成链接 =====
-                    fetch(sitePath)
+                    // 加载 site.txt 并包装图片为链接
+                    fetchNoCache(sitePath)
                         .then(response => {
                             if (!response.ok) throw new Error(`无法读取 ${sitePath}`);
                             return response.text();
                         })
                         .then(text => {
                             const url = text.trim();
-                            if (!url) return;  // 空文件就不做链接
+                            if (!url) return;
 
-                            // 简单校验一下 URL 格式，避免无效链接
                             let validUrl = url;
                             if (!/^https?:\/\//i.test(validUrl)) {
-                                // 如果用户没写 http(s)，自动补上 https://
                                 validUrl = 'https://' + validUrl;
                             }
 
-                            // 把图片包进 <a>（用 wrapper 避免破坏 onerror 替换逻辑）
                             const link = document.createElement('a');
                             link.href = validUrl;
                             link.target = '_blank';
                             link.rel = 'noopener noreferrer';
                             link.title = `访问：${validUrl}`;
 
-                            // 如果 img 还挂在 imageDiv 上（没出错被替换），就包起来
                             if (img.parentElement === imageDiv) {
                                 imageDiv.removeChild(img);
                                 link.appendChild(img);
                                 imageDiv.appendChild(link);
                             } else {
-                                // 图片加载失败被替换成了占位 div，把整个占位也包成链接
                                 const placeholder = imageDiv.firstElementChild;
                                 if (placeholder) {
                                     imageDiv.removeChild(placeholder);
@@ -463,8 +472,7 @@
                             }
                         })
                         .catch(err => {
-                            console.warn(err);
-                            // site.txt 不存在：图片保持不可点击，不影响其他显示
+                            console.warn('site.txt 不存在（可忽略）:', err.message);
                         });
                 });
             }
@@ -478,7 +486,7 @@
                     .replace(/'/g, "&#039;");
             }
 
-            console.log('💡 提示：每个项目文件夹内需包含 project.png / project.txt / site.txt（可选，存网址）。');
+            console.log('💡 配置: repo=' + GITHUB_USERNAME + '/' + GITHUB_REPO + ', branch=' + GITHUB_BRANCH + ', projectsDir=' + (PROJECTS_DIR || '根目录'));
         })();
     </script>
 </body>
